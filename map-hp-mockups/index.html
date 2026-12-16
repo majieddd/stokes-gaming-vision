@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Three ways to show player health on the Stokes Gaming map.">
+  <title>Stokes Gaming · Map HP mockups</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ground: #0f0f0f;
+      --surface: #181818;
+      --text: #f1f1f1;
+      --muted: #b6b6b6;
+      --line: #414141;
+      --control-line: #707070;
+      --accent: #d60032;
+      font-family: Roboto, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--ground); color: var(--text); }
+    a { color: inherit; }
+    a:focus-visible { outline: 3px solid var(--text); outline-offset: 4px; }
+    .container { width: min(74rem, calc(100% - 2rem)); margin-inline: auto; }
+    .topbar { border-bottom: 1px solid var(--line); }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: .65rem;
+      min-height: 3.75rem;
+      font-size: .95rem;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .brand:hover { text-decoration: underline; }
+    .play {
+      display: grid;
+      place-items: center;
+      width: 2rem;
+      height: 1.38rem;
+      border-radius: .38rem;
+      background: var(--accent);
+      font-size: .7rem;
+    }
+    .intro { padding-block: clamp(2rem, 5vw, 4rem) 1.5rem; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(2.1rem, 5vw, 4rem); line-height: 1.05; letter-spacing: -.045em; }
+    p { color: var(--muted); line-height: 1.55; }
+    .intro p { margin-top: .75rem; }
+    .options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .55rem;
+      margin-top: 1.4rem;
+    }
+    .options a, .open-image {
+      display: inline-flex;
+      align-items: center;
+      min-height: 2.75rem;
+      padding: .45rem .85rem;
+      border: 1px solid var(--control-line);
+      border-radius: .5rem;
+      font-size: .875rem;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .options a:hover, .open-image:hover { background: #303030; }
+    .gallery { display: grid; gap: 1.65rem; padding-bottom: 3rem; }
+    .concept {
+      margin: 0;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: .85rem;
+      scroll-margin-top: 1rem;
+    }
+    .concept:target { border-color: var(--control-line); }
+    .concept figcaption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .75rem 1rem;
+      padding: 1rem 1.2rem;
+    }
+    .concept h2 {
+      font-size: clamp(1.2rem, 2.5vw, 1.65rem);
+      letter-spacing: -.025em;
+    }
+    .concept p { margin-top: .3rem; font-size: .925rem; }
+    .concept img { display: block; width: 100%; height: auto; border-radius: 0 0 .8rem .8rem; }
+    @media (max-width: 35rem) {
+      .concept figcaption { padding: .9rem; }
+      .gallery { gap: 1.15rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container">
+      <a class="brand" href="../"><span class="play" aria-hidden="true">▶</span>Stokes Gaming</a>
+    </div>
+  </header>
+  <main class="container">
+    <header class="intro">
+      <h1>Map HP mockups</h1>
+      <p>Three health displays using the same sample HP values on the 00:47 map frame.</p>
+      <nav class="options" aria-label="Jump to a mockup">
+        <a href="#portrait-overlay">Portrait overlay</a>
+        <a href="#percent-by-name">Percentage by name</a>
+        <a href="#ring-and-percent">Ring and percentage</a>
+      </nav>
+    </header>
+
+    <div class="gallery">
+      <figure class="concept" id="portrait-overlay">
+        <figcaption>
+          <div>
+            <h2>Transparent portrait fill</h2>
+            <p>Green fills from the bottom for remaining HP, with red above it for lost health.</p>
+          </div>
+          <a class="open-image" href="01-portrait-overlay.png" aria-label="Open full-size portrait overlay image">Open full size</a>
+        </figcaption>
+        <img src="01-portrait-overlay.png" width="2160" height="1214"
+             alt="Vice City map with translucent green and red fills inside the five player portraits.">
+      </figure>
+
+      <figure class="concept" id="percent-by-name">
+        <figcaption>
+          <div>
+            <h2>Percentage next to the name</h2>
+            <p>Small badges beside the names give each player an exact HP reading.</p>
+          </div>
+          <a class="open-image" href="02-percent-by-name.png" aria-label="Open full-size percentage by name image">Open full size</a>
+        </figcaption>
+        <img src="02-percent-by-name.png" width="2160" height="1214" loading="lazy"
+             alt="The map shows Alex at 78%, Tanner at 62%, Shawn at 41%, Kat at 94%, and Alan at 18%.">
+      </figure>
+
+      <figure class="concept" id="ring-and-percent">
+        <figcaption>
+          <div>
+            <h2>Transparent ring with a percentage</h2>
+            <p>A green-and-red ring shows remaining HP, with the exact percentage beside the portrait.</p>
+          </div>
+          <a class="open-image" href="03-ring-and-percent.png" aria-label="Open full-size ring and percentage image">Open full size</a>
+        </figcaption>
+        <img src="03-ring-and-percent.png" width="2160" height="1214" loading="lazy"
+             alt="The five map portraits have translucent green and red health rings and percentage badges beside them.">
+      </figure>
+    </div>
+  </main>
+</body>
+</html>
