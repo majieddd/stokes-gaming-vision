@@ -2,158 +2,190 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="Review a batch of YouTube thumbnails, preview them on different devices, and share your feedback.">
+  <meta name="theme-color" content="#101113">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='30' height='24' x='1' y='4' rx='7' fill='%23ff424c'/%3E%3Cpath fill='white' d='M12 9v14l12-7z'/%3E%3C/svg%3E">
   <title>Thumbnail Review · Stokes Gaming</title>
-  <link rel="stylesheet" href="./review.css">
-  <script type="module" src="./review.js"></script>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto:wght@400;500;600;700&display=swap">
+  <link rel="preconnect" href="https://docs.google.com">
+  <link rel="stylesheet" href="review.css?v=2">
+  <link rel="stylesheet" href="feed.css?v=2">
+  <link rel="stylesheet" href="print.css?v=2">
+  <script type="module" src="review.js?v=2"></script>
 </head>
 <body>
-  <a class="skip" href="#main">Skip to review</a>
+  <a class="sr-only skip" href="#main">Skip to review</a>
   <header class="topbar">
-    <div class="topbar-inner">
-      <a class="brand" href="../thumbnail-lab.html" aria-label="Stokes Gaming Thumbnail Lab"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span> STOKES <span>GAMING</span></a>
-      <nav aria-label="Review views">
-        <button id="review-tab" type="button" aria-current="page">Review</button>
-        <button id="overview-tab" type="button">Overview <span id="overview-count">0</span></button>
-      </nav>
-      <div class="header-actions">
-        <button type="button" class="button secondary create" id="create-batch">New batch</button>
-        <button type="button" class="button primary" id="copy-batch"><span aria-hidden="true">↗</span> <span>Copy batch link</span></button>
-      </div>
+    <a class="brand" href="../thumbnail-lab.html" aria-label="Stokes Gaming Thumbnail Lab"><i class="mark"></i>Stokes Gaming</a>
+    <nav aria-label="Review views">
+      <button id="review-tab" aria-current="page"><i data-icon="cards"></i>Review</button>
+      <button id="overview-tab"><i data-icon="grid"></i>Overview</button>
+    </nav>
+    <div class="header-actions">
+      <button class="btn subtle" id="create-batch" aria-label="New batch"><i data-icon="plus"></i><span>New batch</span></button>
+      <button class="btn primary" id="copy-batch" aria-label="Copy batch link"><i data-icon="link"></i>Copy link</button>
     </div>
   </header>
-
-  <main id="main" class="page" tabindex="-1">
-    <header class="page-heading">
-      <div>
-        <p class="eyebrow">STOKES GAMING / PACKAGING</p>
-        <h1 id="page-title">Thumbnail review</h1>
-        <p id="page-description">Swipe through a batch and record what you’d click.</p>
-      </div>
-      <div class="batch-controls">
-        <label id="batch-control">Video batch <select id="batch-select"></select></label>
-        <label id="scope-control" hidden>Review set <select id="scope-select"></select></label>
-      </div>
-    </header>
+  <main class="page" id="main" tabindex="-1">
+    <h1 class="sr-only" id="page-title">Thumbnail review</h1>
     <p id="route-error" class="notice" hidden></p>
+    <div class="toolbar">
+      <div class="batch-controls">
+        <label id="batch-control" class="select">
+          <i data-icon="film"></i><span id="video-name"></span><i data-icon="down"></i>
+          <select id="batch-select" aria-label="Video batch"></select>
+        </label>
+        <label id="scope-control" class="select pill" hidden>
+          <span id="scope-name"></span><i data-icon="down"></i>
+          <select id="scope-select" aria-label="Review set"></select>
+        </label>
+      </div>
+      <div class="tools">
+        <span class="saved"><i data-icon="saved"></i><span id="storage-note">Saved on this device</span></span>
+        <button class="icon-btn" id="show-help" aria-label="How to review and keyboard shortcuts" title="How to review"><i data-icon="help"></i></button>
+      </div>
+    </div>
 
     <div id="review-panel" class="review-layout">
-      <section class="review-main" aria-label="Thumbnail to review">
-        <div class="review-position">
-          <div><span class="dot" aria-hidden="true"></span><span id="card-position">Preparing batch</span></div>
-          <button type="button" class="text-button" id="undo" disabled>↶ Undo</button>
-        </div>
+      <section class="review-main" aria-label="Thumbnail review">
+        <div class="mobile-status"><span id="card-position"></span><progress id="mobile-progress" aria-label="Review progress"></progress></div>
         <div id="swipe-stage">
-          <button id="swipe-card" class="swipe-card" type="button" aria-label="Open device preview" aria-keyshortcuts="ArrowLeft ArrowRight ArrowDown">
-            <span class="card-art">
-              <img id="card-image" alt="" draggable="false">
-              <span id="card-image-error" class="image-error" hidden>Thumbnail unavailable. Check the source link in Overview.</span>
+          <article id="swipe-card" class="swipe-card">
+            <button id="card-art" class="card-art" aria-label="View thumbnail only" title="View thumbnail only">
+              <img id="card-image" alt="" draggable="false" fetchpriority="high">
+              <span class="image-error" id="card-image-error" hidden>Thumbnail unavailable · Tap to retry</span>
+              <span class="duration"></span>
+              <span class="expand"><i data-icon="expand"></i></span>
               <span id="swipe-stamp" class="stamp" hidden></span>
-            </span>
-            <span class="card-caption">
-              <span><span id="card-option"></span><strong id="card-title"></strong></span>
-              <span class="preview-link"><span aria-hidden="true">⤢</span> Device preview</span>
-            </span>
-          </button>
+            </button>
+            <div class="card-caption">
+              <button class="video-info" id="video-info" aria-label="Preview in feed on this device">
+                <span id="profile"></span>
+                <span class="video-copy">
+                  <strong id="card-title"></strong>
+                  <span class="byline"><span class="channel">Stokes Gaming<i data-icon="verified"></i></span><span class="views"></span></span>
+                </span>
+              </button>
+              <button class="icon-btn" id="card-more" title="More options" aria-label="More options" popovertarget="more-menu"><i data-icon="more"></i></button>
+            </div>
+          </article>
           <div id="finished" class="finished" hidden>
-            <span class="finished-mark" aria-hidden="true">✓</span>
-            <h2>Batch reviewed</h2>
-            <p>Open Overview to adjust your votes or copy the results.</p>
-            <button type="button" class="button primary" id="finished-overview">Open overview ↗</button>
+            <i class="success" data-icon="check"></i>
+            <h2>Batch reviewed</h2><p id="final-tally"></p>
+            <div class="finish-actions">
+              <button id="finished-overview" class="btn secondary"><i data-icon="grid"></i>View results</button>
+              <button class="btn primary" data-export><i data-icon="print"></i>Print / Save PDF</button>
+              <button class="btn subtle" data-copy><i data-icon="copy"></i>Copy text</button>
+            </div>
           </div>
         </div>
-        <div id="rating-controls" class="rating-controls" aria-label="Vote">
-          <button type="button" class="vote no" data-vote="no"><span aria-hidden="true">×</span><strong>No</strong><kbd>←</kbd></button>
-          <button type="button" class="vote maybe" data-vote="maybe"><span aria-hidden="true">−</span><strong>Maybe</strong><kbd>↓</kbd></button>
-          <button type="button" class="vote yes" data-vote="yes"><span aria-hidden="true">✓</span><strong>Yes</strong><kbd>→</kbd></button>
+        <div class="rating-controls" id="rating-controls" aria-label="Rate thumbnail">
+          <button id="undo" class="utility" title="Undo last vote (Z)" aria-label="Undo last vote" disabled><i data-icon="undo"></i></button>
+          <button class="vote no" data-vote="no" aria-keyshortcuts="ArrowLeft"><i data-icon="close"></i>No<kbd>←</kbd></button>
+          <button class="vote maybe" data-vote="maybe" aria-keyshortcuts="ArrowDown"><i data-icon="question"></i>Maybe<kbd>↓</kbd></button>
+          <button class="vote yes" data-vote="yes" aria-keyshortcuts="ArrowRight"><i data-icon="check"></i>Yes<kbd>→</kbd></button>
+          <button id="current-comment" class="utility" title="Comment on this thumbnail (C)" aria-label="Comment on this thumbnail"><i data-icon="comment"></i></button>
         </div>
-        <div id="after-vote" class="after-vote" hidden><span id="last-vote"></span><button type="button" class="text-button" id="comment-button">＋ Add comment</button></div>
+        <p id="gesture-hint" class="hint">Swipe left for No, down for Maybe, or right for Yes.</p>
+        <div id="after-vote" hidden>
+          <span id="last-vote"></span><button id="comment-button"></button><button id="last-undo" hidden>Undo vote</button>
+        </div>
       </section>
-
-      <aside aria-label="Session tools" class="sidebar">
-        <section class="side-card session-card">
-          <header><h2>Session progress</h2><span id="percent-label">0%</span></header>
+      <aside class="sidebar" aria-label="Session">
+        <section class="devices panel">
+          <div class="panel-heading"><h2>Feed preview</h2><button class="text-btn" id="auto-preview" title="Match this device">Auto<i data-icon="arrow"></i></button></div>
+          <div id="quick-devices" class="device-grid" aria-label="Open a feed preview"></div>
+        </section>
+        <section class="queue panel">
+          <div class="panel-heading"><h2>Review queue</h2><span id="progress-label"></span></div>
           <progress id="progress" value="0" max="1" aria-label="Thumbnails reviewed"></progress>
-          <p id="progress-label">0 reviewed</p>
-          <div class="mini-counts" aria-label="Vote totals">
-            <div class="yes"><span>Yes</span><strong id="yes-count">0</strong></div>
-            <div class="maybe"><span>Maybe</span><strong id="maybe-count">0</strong></div>
-            <div class="no"><span>No</span><strong id="no-count">0</strong></div>
+          <div id="queue-list" tabindex="-1"></div>
+          <div class="totals">
+            <span class="yes">Yes <b id="yes-count">0</b></span>
+            <span class="maybe">Maybe <b id="maybe-count">0</b></span>
+            <span class="no">No <b id="no-count">0</b></span>
           </div>
         </section>
-        <section class="side-card devices-card">
-          <h2>Check the reading size</h2>
-          <p>Open a feed preview to see how the thumbnail and title read on different screens.</p>
-          <div class="device-grid" id="quick-devices" aria-label="Open preview in a device mode">
-            <button type="button" data-device="mobile"><span class="device-icon mobile" aria-hidden="true"></span>Mobile</button>
-            <button type="button" data-device="tablet"><span class="device-icon tablet" aria-hidden="true"></span>Tablet</button>
-            <button type="button" data-device="desktop"><span class="device-icon desktop" aria-hidden="true"></span>Desktop</button>
-            <button type="button" data-device="tv"><span class="device-icon tv" aria-hidden="true"></span>TV</button>
-          </div>
-        </section>
-        <p class="save-note"><span class="dot" aria-hidden="true"></span><span id="storage-note">Votes and comments save in this browser.</span></p>
       </aside>
     </div>
 
-    <section id="overview-panel" class="overview" aria-label="Session overview" hidden>
+    <section id="overview-panel" aria-label="Session overview" hidden>
       <div class="overview-tools">
-        <div id="overview-summary" aria-label="Totals"></div>
+        <div><h2>Session overview</h2><p id="overview-summary"></p></div>
         <div class="overview-actions">
-          <label>Show <select id="overview-filter"><option value="all">All thumbnails</option><option value="yes">Yes</option><option value="maybe">Maybe</option><option value="no">No</option><option value="unrated">Unrated</option></select></label>
-          <button type="button" class="button primary" id="copy-results">Copy results ↗</button>
+          <select id="overview-filter" aria-label="Filter results"><option value="all">All options</option><option value="yes">Yes</option><option value="maybe">Maybe</option><option value="no">No</option><option value="unrated">Unrated</option></select>
+          <button id="copy-results" class="btn secondary" data-copy><i data-icon="copy"></i>Copy text</button>
+          <button class="btn primary" data-export><i data-icon="print"></i>Print / Save PDF</button>
         </div>
       </div>
       <div id="results"></div>
     </section>
-
-    <footer class="footer"><span id="gesture-hint">Swipe left for No, down for Maybe, right for Yes.</span><a id="source-deck" hidden target="_blank" rel="noopener noreferrer">Open source deck ↗</a></footer>
+    <footer><a id="source-deck" hidden target="_blank" rel="noopener noreferrer">Open source deck <i data-icon="external"></i></a><span id="simulation-note">Views, posting time and runtime are simulated.</span></footer>
   </main>
-  <p id="announcement" class="sr-only" role="status"></p>
 
+  <div id="more-menu" popover>
+    <button id="menu-preview"><i data-icon="desktop"></i>Preview in feed</button>
+    <button id="menu-zoom"><i data-icon="expand"></i>Thumbnail only</button>
+    <a id="card-source" target="_blank" rel="noopener noreferrer"><i data-icon="external"></i>Open original</a>
+  </div>
+
+  <dialog id="image-dialog" aria-label="Thumbnail only">
+    <button aria-label="Return to review" data-close><img id="image-only" alt=""></button>
+  </dialog>
   <dialog id="preview-dialog" aria-labelledby="preview-heading">
     <header class="dialog-header">
-      <div><p class="eyebrow">THUMBNAIL + TITLE</p><h2 id="preview-heading">Device preview</h2></div>
-      <button type="button" class="close" data-close aria-label="Close device preview">×</button>
+      <h2 id="preview-heading">Feed preview</h2>
+      <div id="preview-modes" class="mode-switch" aria-label="Device mode"><button data-device="auto">Auto</button></div>
+      <button class="icon-btn" data-close aria-label="Close device preview"><i data-icon="close"></i></button>
     </header>
-    <div class="mode-switch" id="preview-modes" aria-label="Device mode">
-      <button type="button" data-device="auto" aria-pressed="true">Auto</button>
-      <button type="button" data-device="mobile" aria-pressed="false">Mobile</button>
-      <button type="button" data-device="tablet" aria-pressed="false">Tablet</button>
-      <button type="button" data-device="desktop" aria-pressed="false">Desktop</button>
-      <button type="button" data-device="tv" aria-pressed="false">TV</button>
-    </div>
-    <p class="preview-description" id="preview-mode-label"></p>
     <div id="device-preview" class="device-preview"></div>
-    <div class="dialog-footer"><a id="preview-source" target="_blank" rel="noopener noreferrer">Open source ↗</a><button type="button" class="button secondary" data-close>Done</button></div>
+    <div class="preview-footer">
+      <p id="preview-mode-label"></p>
+      <button id="zoom-feed" class="btn secondary" aria-pressed="false" aria-label="Enlarge feed"><i data-icon="expand"></i></button>
+      <button id="shuffle" class="btn secondary"><i data-icon="shuffle"></i>Shuffle feed</button>
+    </div>
   </dialog>
-
-  <dialog id="comment-dialog" class="compact-dialog" aria-labelledby="comment-heading">
+  <dialog id="comment-dialog" aria-labelledby="comment-heading">
     <form id="comment-form">
-      <header class="dialog-header"><div><p class="eyebrow" id="comment-option"></p><h2 id="comment-heading">Add a comment</h2></div><button type="button" class="close" data-close aria-label="Close comment">×</button></header>
-      <label class="field">What worked or could improve?<textarea id="comment-value" maxlength="1000" rows="4" placeholder="Optional feedback"></textarea></label>
-      <div class="dialog-footer"><button type="button" class="button secondary" data-close>Cancel</button><button class="button primary" type="submit">Save comment</button></div>
+      <header class="dialog-header"><h2 id="comment-heading">Add a comment</h2><button type="button" class="icon-btn" data-close aria-label="Close comment"><i data-icon="close"></i></button></header>
+      <div class="comment-subject"><img id="comment-art" alt=""><div><b id="comment-option"></b><p id="comment-title"></p></div></div>
+      <label class="field"><span id="prompt">Comment</span><textarea id="comment-value" maxlength="1000" rows="4" placeholder="Share a thought or suggest a change…"></textarea></label>
+      <div class="dialog-footer"><button type="button" class="btn secondary" id="comment-cancel" data-close>Cancel</button><button class="btn primary" type="submit">Save comment</button></div>
     </form>
   </dialog>
-
-  <dialog id="builder-dialog" class="compact-dialog" aria-labelledby="builder-heading">
+  <dialog id="builder-dialog" aria-labelledby="builder-heading">
     <form id="builder-form">
-      <header class="dialog-header"><div><p class="eyebrow">SHARE A REVIEW</p><h2 id="builder-heading">New batch</h2></div><button type="button" class="close" data-close aria-label="Close batch builder">×</button></header>
+      <header class="dialog-header"><h2 id="builder-heading">New batch</h2><button type="button" class="icon-btn" data-close aria-label="Close batch builder"><i data-icon="close"></i></button></header>
       <label class="field">Video title<input id="builder-title" type="text" maxlength="160" required></label>
-      <label class="field">Thumbnail image links <textarea id="builder-links" rows="5" maxlength="18000" required placeholder="https://example.com/thumbnail-a.jpg&#10;https://example.com/thumbnail-b.jpg"></textarea></label>
-      <p class="help">Paste one direct image link per line. Make sure each reviewer can open those links. The batch link includes the image URLs.</p>
+      <label class="field">Thumbnail image links<textarea id="builder-links" rows="5" maxlength="18000" required placeholder="https://example.com/thumbnail-a.jpg&#10;https://example.com/thumbnail-b.jpg"></textarea></label>
+      <p class="help">Paste one direct HTTPS link per line. Anyone who gets the batch link will receive the image URLs.</p>
       <p id="builder-error" class="notice" role="alert" hidden></p>
-      <div class="dialog-footer"><button type="button" class="button secondary" data-close>Cancel</button><button class="button primary" type="submit">Create review batch</button></div>
+      <div class="dialog-footer"><button type="button" class="btn secondary" data-close>Cancel</button><button class="btn primary" type="submit">Create batch</button></div>
     </form>
   </dialog>
-
-  <dialog id="copy-dialog" class="compact-dialog" aria-labelledby="copy-heading">
-    <header class="dialog-header"><div><h2 id="copy-heading">Copy to share</h2></div><button type="button" class="close" data-close aria-label="Close copy dialog">×</button></header>
-    <label class="field">Select and copy this text<textarea id="copy-fallback" rows="6" readonly></textarea></label>
-    <div class="dialog-footer"><button type="button" class="button secondary" data-close>Done</button></div>
+  <dialog id="help-dialog" aria-labelledby="help-heading">
+    <header class="dialog-header"><h2 id="help-heading">How to review</h2><button class="icon-btn" data-close aria-label="Close help"><i data-icon="close"></i></button></header>
+    <p>Swipe or use the arrow keys to vote. A Maybe gives you a chance to explain your choice.</p>
+    <dl><dt>No</dt><dd>Swipe left <kbd>←</kbd></dd><dt>Maybe</dt><dd>Swipe down <kbd>↓</kbd></dd><dt>Yes</dt><dd>Swipe right <kbd>→</kbd></dd><dt>Undo</dt><dd><kbd>Z</kbd></dd><dt>Comment</dt><dd><kbd>C</kbd></dd></dl>
+    <p>Tap the image to see it alone. Tap the title to preview it with other videos. Use Overview to adjust votes and share your results.</p>
+    <p id="help-storage">This browser saves your votes. Copy link shares the batch for someone else to rate.</p>
   </dialog>
-
+  <dialog id="copy-dialog" aria-labelledby="copy-heading">
+    <header class="dialog-header"><h2 id="copy-heading">Copy to share</h2><button class="icon-btn" data-close aria-label="Close"><i data-icon="close"></i></button></header>
+    <label class="field">Select and copy this text<textarea id="copy-fallback" rows="6" readonly></textarea></label>
+  </dialog>
+  <dialog id="print-dialog" aria-labelledby="print-heading">
+    <header class="dialog-header"><h2 id="print-heading">Print or save results</h2><button class="icon-btn" data-close aria-label="Cancel export"><i data-icon="close"></i></button></header>
+    <p id="print-status" role="status"></p>
+    <div class="dialog-footer">
+      <button id="print-now" class="btn secondary"><i data-icon="print"></i>Print</button>
+      <button id="download-pdf" class="btn primary"><i data-icon="download"></i>Download PDF</button>
+    </div>
+  </dialog>
+  <p class="sr-only" role="status" id="announcement"></p>
   <div id="toast" class="toast" hidden></div>
+  <section id="report" aria-label="Printable review results"></section>
 </body>
 </html>

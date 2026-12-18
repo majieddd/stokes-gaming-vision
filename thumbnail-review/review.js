@@ -1,30 +1,25 @@
 import {
   VOTES, LABELS, MAX_COMMENT, customConfig, makeLink, predictSwipe, readLink, readVotes, resultsText, tally
-} from "./review-model.js";
+} from "./review-model.js?v=2";
+import { get, icon, make, select, thumbnailImage } from "./ui.js?v=2";
+import { openPreview, setupFeed } from "./feed.js?v=2";
+import { setupReport } from "./report.js?v=2";
 
-const get = id => document.getElementById(id);
-const select = selector => [...document.querySelectorAll(selector)];
-const make = (tag, className, text) => {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text !== undefined) element.textContent = text;
-  return element;
-};
+for (const placeholder of select("[data-icon]")) {
+  const glyph = icon(placeholder.dataset.icon);
+  glyph.classList.add(...placeholder.classList);
+  placeholder.replaceWith(glyph);
+}
 
 const card = get("swipe-card");
 const cardImage = get("card-image");
 const stamp = get("swipe-stamp");
-const previewDialog = get("preview-dialog");
 const memory = new Map();
 const optionName = item => `Option ${String(item.number).padStart(2, "0")}`;
 const emptyVote = () => ({ rating: "", comment: "" });
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const devices = {
-  mobile: { name: "Mobile", columns: 1, description: "Single-column home feed" },
-  tablet: { name: "Tablet", columns: 2, description: "Two-column home feed" },
-  desktop: { name: "Desktop", columns: 3, description: "Three-column home feed" },
-  tv: { name: "TV", columns: 4, description: "Across-the-room browsing row" }
-};
+const queue = get("queue-list");
+const moreMenu = get("more-menu");
 
 let route;
 let batch;
@@ -32,12 +27,12 @@ let mode = "review";
 let topOnly;
 let storageKey;
 let votes = new Map();
-let history = [];
+let undoStack = [];
 let lastRated = null;
 let current = null;
-let previewItem = null;
-let previewMode = "auto";
+let highlighted = null;
 let commentItem = null;
+let queueItems;
 let drag = null;
 let animating = null;
 let suppressClickUntil = 0;
@@ -51,7 +46,7 @@ function save() {
   try {
     localStorage.setItem(storageKey, snapshot);
   } catch {
-    get("storage-note").textContent = "Browser storage is unavailable. Copy your results before closing.";
+    get("storage-note").textContent = "Unsaved · Copy results before closing";
   }
 }
 
@@ -61,14 +56,15 @@ function loadBatch(selected, top) {
   topOnly = Boolean(batch.deck && batch.items.length > 5 && top);
   storageKey = "stokes.thumbnail-review.v1:" + JSON.stringify([batch.deck, batch.title, batch.items.map(item => item.id).sort()]);
   let raw = memory.get(storageKey) ?? null;
-  get("storage-note").textContent = "Votes and comments save in this browser.";
+  get("storage-note").textContent = "Saved on this device";
   try {
     raw = localStorage.getItem(storageKey) ?? raw;
   } catch {
-    get("storage-note").textContent = "Browser storage is unavailable. Copy your results before closing.";
+    get("storage-note").textContent = "Unsaved · Copy results before closing";
   }
   votes = readVotes(raw, batch.items);
-  history = [];
+  undoStack = [];
+  highlighted = null;
   lastRated = null;
   get("overview-filter").value = "all";
   renderBatchControls();
@@ -79,8 +75,10 @@ function renderBatchControls() {
   const batchControl = get("batch-select");
   batchControl.replaceChildren(...route.batches.map((item, index) => new Option(item.title, String(index))));
   batchControl.value = String(route.selected);
-  if (route.batches.length === 1) batchControl.setAttribute("title", batch.title);
-  else batchControl.removeAttribute("title");
+  batchControl.disabled = route.batches.length === 1;
+  get("video-name").textContent = batch.name;
+  get("batch-control").title = batch.title;
+  get("scope-name").textContent = topOnly ? "Top 5" : "All " + batch.items.length;
   get("scope-control").hidden = !batch.deck || batch.items.length <= 5;
   const scope = get("scope-select");
   scope.replaceChildren(new Option("Top 5", "top"), new Option(`All ${batch.items.length}`, "all"));
@@ -91,6 +89,8 @@ function renderBatchControls() {
 }
 
 function setRoute() {
+  for (const dialog of select("dialog[open]")) dialog.close();
+  moreMenu.hidePopover();
   drag = null;
   if (animating) animating.cancel();
   animating = null;
@@ -112,15 +112,13 @@ function updateLocation() {
 }
 
 function setView(view) {
+  if (animating || drag) return;
   mode = view;
   const reviewing = view === "review";
   get("page-title").textContent = reviewing ? "Thumbnail review" : "Session overview";
-  get("page-description").textContent = reviewing
-    ? "Swipe through a batch and record what you’d click."
-    : "Edit your votes and comments, then copy the results to send back.";
   get("review-panel").hidden = !reviewing;
   get("overview-panel").hidden = reviewing;
-  get("gesture-hint").hidden = !reviewing;
+  get("simulation-note").hidden = !reviewing;
   for (const [name, tab] of [["review", get("review-tab")], ["overview", get("overview-tab")]]) {
     if (name === view) tab.setAttribute("aria-current", "page");
     else tab.removeAttribute("aria-current");
@@ -131,13 +129,15 @@ function setView(view) {
 function stats() {
   const items = activeItems();
   const counts = tally(items, votes);
-  get("overview-count").textContent = counts.rated;
-  get("progress").max = items.length;
-  get("progress").value = counts.rated;
-  get("percent-label").textContent = Math.round(100 * counts.rated / items.length) + "%";
-  get("progress-label").textContent = `${counts.rated} of ${items.length} reviewed`;
-  for (const rating of VOTES) get(`${rating}-count`).textContent = counts[rating];
-  get("overview-summary").textContent = `${counts.rated}/${items.length} reviewed · ${counts.yes} Yes · ${counts.maybe} Maybe · ${counts.no} No`;
+  for (const bar of [get("progress"), get("mobile-progress")]) {
+    bar.max = items.length;
+    bar.value = counts.rated;
+  }
+  get("progress-label").textContent = counts.rated + " / " + items.length;
+  for (const rating of VOTES) get(rating + "-count").textContent = counts[rating];
+  const summary = `${counts.yes} Yes · ${counts.maybe} Maybe · ${counts.no} No`;
+  get("overview-summary").textContent = `${counts.rated} of ${items.length} reviewed · ${summary}`;
+  get("final-tally").textContent = summary;
 }
 
 function render() {
@@ -146,48 +146,88 @@ function render() {
   else renderReview();
 }
 
+function buildQueue(items) {
+  const rows = items.map(item => {
+    const row = make("button", "queue-row");
+    const preview = make("span", "queue-art");
+    const fallback = make("span", "", "Unavailable");
+    fallback.hidden = true;
+    preview.append(thumbnailImage(item, fallback, item.number > 5), fallback);
+    const text = make("span", "queue-copy");
+    text.append(make("strong", "", optionName(item)), make("span", "queue-status"));
+    row.append(preview, text, make("span", "queue-state"));
+    row.addEventListener("click", () => {
+      if (animating || drag) return;
+      highlighted = item;
+      renderReview();
+      if (matchMedia("(max-width: 820px)").matches) {
+        get("swipe-stage").scrollIntoView({ block: "center", behavior: reduceMotion.matches ? "auto" : "smooth" });
+      }
+    });
+    return row;
+  });
+  queue.replaceChildren(...rows);
+  queue.scrollTop = 0;
+}
+
+function refreshQueue(items) {
+  if (items.length !== queue.children.length || queueItems !== batch.items) {
+    buildQueue(items);
+    queueItems = batch.items;
+  }
+  items.forEach((item, i) => {
+    const row = queue.children[i];
+    const record = votes.get(item.id);
+    const choice = record?.rating;
+    const active = item === current;
+    row.className = "queue-row " + (choice || "pending");
+    row.setAttribute("aria-current", String(active));
+    row.querySelector(".queue-status").textContent = choice ? LABELS[choice] : active ? "Reviewing" : "Unrated";
+    const state = row.querySelector(".queue-state");
+    state.replaceChildren();
+    if (record?.comment?.trim()) state.append(icon("comment"));
+    if (active) state.append(icon("play"));
+    else if (choice) state.append(icon({ yes: "check", no: "close", maybe: "question" }[choice]));
+    if (active) {
+      const rect = row.getBoundingClientRect();
+      const box = queue.getBoundingClientRect();
+      if (rect.top < box.top) queue.scrollTop += rect.top - box.top;
+      if (rect.bottom > box.bottom) queue.scrollTop += rect.bottom - box.bottom;
+    }
+  });
+}
+
 function renderReview() {
   const items = activeItems();
-  const next = items.find(item => !votes.get(item.id)?.rating) ?? null;
-  const changedImage = next?.image !== current?.image;
+  const next = highlighted || items.find(item => !votes.get(item.id)?.rating) || null;
+  const changed = current?.image !== next?.image;
   current = next;
   card.hidden = !current;
   get("finished").hidden = Boolean(current);
   get("rating-controls").hidden = !current;
-  get("undo").disabled = history.length === 0;
-  for (const button of select("#quick-devices button")) button.disabled = !current;
-  if (current) {
-    if (changedImage) {
-      cardImage.hidden = false;
-      get("card-image-error").hidden = true;
-      cardImage.src = current.image;
-    }
-    card.setAttribute("aria-label", `Open device preview for ${current.label}`);
-    get("card-position").textContent = `Thumbnail ${items.indexOf(current) + 1} of ${items.length}`;
-    get("card-option").textContent = current.label;
-    get("card-title").textContent = batch.title;
-  } else {
-    get("card-position").textContent = `${items.length} of ${items.length} reviewed`;
-  }
+  get("undo").disabled = !undoStack.length;
   const last = lastRated && votes.get(lastRated.id);
   get("after-vote").hidden = !last?.rating;
-  if (last?.rating) {
-    get("last-vote").textContent = `${optionName(lastRated)} · ${LABELS[last.rating]}`;
-    get("comment-button").textContent = last.comment ? "Edit comment" : "＋ Add comment";
+  get("last-undo").hidden = Boolean(current) || !undoStack.length;
+  get("gesture-hint").hidden = !current || Boolean(last?.rating);
+  for (const button of select(".devices button")) button.disabled = !current && !lastRated;
+  if (current) {
+    if (changed) loadArtwork();
+    get("card-title").textContent = batch.title;
+    get("card-source").href = current.source;
+    get("card-position").textContent = optionName(current) + " of " + items.length;
+    get("current-comment").classList.toggle("has-note", Boolean(votes.get(current.id)?.comment));
+    for (const button of select("[data-vote]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.vote === votes.get(current.id)?.rating));
+    }
+  } else {
+    get("card-position").textContent = items.length + " reviewed";
   }
-}
-
-function thumbnailImage(item, fallback, lazy = false) {
-  const image = make("img");
-  image.alt = "";
-  image.decoding = "async";
-  if (lazy) image.loading = "lazy";
-  image.addEventListener("error", () => {
-    image.hidden = true;
-    fallback.hidden = false;
-  });
-  image.src = item.image;
-  return image;
+  if (last?.rating) {
+    get("last-vote").textContent = optionName(lastRated) + " · " + LABELS[last.rating];
+    get("comment-button").textContent = last.comment ? "Edit comment" : "Add comment";
+  }
+  refreshQueue(items);
 }
 
 function renderOverview() {
@@ -211,7 +251,7 @@ function renderOverview() {
     const fallback = make("span", "", "Image unavailable");
     fallback.hidden = true;
     imageButton.append(thumbnailImage(item, fallback, true), fallback);
-    imageButton.addEventListener("click", () => openPreview(item, "auto"));
+    imageButton.addEventListener("click", () => openPreview(item, batch.title));
 
     const details = make("div", "result-details");
     const title = make("strong", "", item.label);
@@ -229,6 +269,9 @@ function renderOverview() {
       button.title = "Select again to clear the vote";
       button.addEventListener("click", () => {
         const rating = votes.get(item.id)?.rating === vote ? "" : vote;
+        undoStack = undoStack.filter(entry => entry.item !== item);
+        if (lastRated === item) lastRated = null;
+        if (highlighted === item) highlighted = null;
         update(item, { rating });
         stats();
         if (filter !== "all" && (rating || "unrated") !== filter) {
@@ -241,7 +284,7 @@ function renderOverview() {
       });
       buttons.append(button);
     }
-    details.append(title, link, buttons);
+    details.append(title, buttons, link);
     const commentLabel = make("label", "result-comment", "Comment");
     const comment = make("textarea");
     comment.rows = 2;
@@ -287,11 +330,17 @@ async function copyText(text, message) {
   }
 }
 
-async function rate(vote, animate = true) {
+async function rate(vote) {
   if (!current || animating || mode !== "review" || drag) return;
+  if (cardImage.hidden || !cardImage.complete || !cardImage.naturalWidth) {
+    card.style.transform = "";
+    stamp.hidden = true;
+    notify(cardImage.hidden ? "Tap the thumbnail to retry or choose another option in the queue." : "The thumbnail is still loading.");
+    return;
+  }
   const item = current;
-  const focusedCard = document.activeElement === card;
-  if (animate && !reduceMotion.matches) {
+  const focusedCard = card.contains(document.activeElement);
+  if (!reduceMotion.matches) {
     const end = vote === "maybe" ? "translateY(42%)" : `translateX(${vote === "no" ? "-" : ""}48%) rotate(${vote === "no" ? "-" : ""}8deg)`;
     const movement = card.animate([
       { transform: card.style.transform || "none", opacity: 1 },
@@ -309,12 +358,14 @@ async function rate(vote, animate = true) {
   }
   card.style.transform = "";
   stamp.hidden = true;
-  history.push({ item, oldRating: votes.get(item.id)?.rating ?? "" });
+  undoStack.push({ item, oldRating: votes.get(item.id)?.rating ?? "" });
   lastRated = item;
+  highlighted = null;
   update(item, { rating: vote });
   render();
   if (!current && mode === "review") get("finished-overview").focus({ preventScroll: true });
-  else if (focusedCard && mode === "review") card.focus({ preventScroll: true });
+  else if (focusedCard && mode === "review") get("card-art").focus({ preventScroll: true });
+  if (vote === "maybe") openComment(item, true);
   notify(`${optionName(item)} marked ${LABELS[vote]}. You can add a comment.`, false);
 }
 
@@ -324,72 +375,82 @@ function changeScope(top) {
     return;
   }
   topOnly = top;
-  history = [];
+  renderBatchControls();
+  undoStack = [];
+  highlighted = null;
   lastRated = null;
   get("overview-filter").value = "all";
   updateLocation();
   render();
 }
 
-function bestDevice() {
-  const { innerWidth, innerHeight } = window;
-  const screenWidth = window.screen.width;
-  const screenHeight = window.screen.height;
-  if (/SMART-TV|SmartTV|HbbTV|Tizen|Web0S|WebOS|AFT|GoogleTV|BRAVIA|AppleTV|Roku/i.test(navigator.userAgent)) return "tv";
-  if (matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 1) {
-    const shortestSide = Math.min(screenWidth, screenHeight, innerWidth, innerHeight);
-    return shortestSide < 600 ? "mobile" : "tablet";
-  }
-  if (innerWidth < 600) return "mobile";
-  if (innerWidth < 1000) return "tablet";
-  return "desktop";
+function openComment(item, followUp = false) {
+  if (!item || animating || drag) return;
+  commentItem = item;
+  const record = votes.get(item.id);
+  get("comment-heading").textContent = followUp ? "What would make it a yes?" : "Your comment";
+  get("comment-art").src = item.image;
+  get("comment-option").textContent = [optionName(item), LABELS[record?.rating]].filter(Boolean).join(" · ");
+  get("comment-title").textContent = batch.title;
+  get("comment-value").value = record?.comment ?? "";
+  get("comment-cancel").textContent = followUp ? "Skip" : "Cancel";
+  get("comment-dialog").showModal();
+  get("comment-value").focus();
 }
 
-function renderPreview() {
-  if (!previewItem) return;
-  const size = previewMode === "auto" ? bestDevice() : previewMode;
-  const device = devices[size];
-  for (const button of select("#preview-modes button")) {
-    button.setAttribute("aria-pressed", String(button.dataset.device === previewMode));
-  }
-  get("preview-mode-label").textContent = `${previewMode === "auto" ? "Auto · " : ""}${device.name} · ${device.description} · simulated`;
-  const shell = make("div", `device-shell ${size}`);
-  const header = make("div", "feed-top", "Video feed");
-  header.append(make("span", "", device.name));
-  const grid = make("div", "feed-grid");
-  const tile = make("div", "feed-item");
-  const art = make("div", "feed-art");
-  const fallback = make("span", "image-error", "Image unavailable");
-  fallback.hidden = true;
-  art.append(thumbnailImage(previewItem, fallback), fallback);
-  tile.append(art, make("div", "feed-title", batch.title), make("div", "feed-channel", "Stokes Gaming"));
-  grid.append(tile);
-  for (let index = 1; index < device.columns; index++) {
-    const placeholder = make("div", "feed-ghost");
-    placeholder.setAttribute("aria-hidden", "true");
-    placeholder.append(make("div"), make("span"), make("span"));
-    grid.append(placeholder);
-  }
-  shell.append(header, grid);
-  get("device-preview").replaceChildren(shell);
-  get("preview-source").href = previewItem.source;
-}
-
-function openPreview(item, device) {
+function showImage(item = current) {
   if (!item) return;
-  previewItem = item;
-  previewMode = device;
-  renderPreview();
-  if (!previewDialog.open) previewDialog.showModal();
+  get("image-only").src = item.image;
+  get("image-only").alt = item.label;
+  get("image-dialog").showModal();
 }
 
+function launchPreview(device) {
+  if (!animating) openPreview(current || lastRated, batch.title, device);
+}
+
+setupFeed(launchPreview, showImage);
+setupReport(() => ({ title: batch.title, items: activeItems(), votes }));
+get("auto-preview").addEventListener("click", () => launchPreview("auto"));
+get("video-info").addEventListener("click", () => launchPreview("auto"));
+function viewArtwork() {
+  if (cardImage.hidden) loadArtwork();
+  else if (cardImage.complete) showImage();
+}
+get("card-art").addEventListener("click", viewArtwork);
+get("menu-zoom").addEventListener("click", viewArtwork);
+get("menu-preview").addEventListener("click", () => launchPreview("auto"));
+get("show-help").addEventListener("click", () => get("help-dialog").showModal());
+moreMenu.addEventListener("click", () => moreMenu.hidePopover());
+moreMenu.addEventListener("toggle", event => {
+  if (event.newState !== "open") return;
+  const anchor = get("card-more").getBoundingClientRect();
+  moreMenu.style.top = Math.min(anchor.bottom, innerHeight - moreMenu.offsetHeight - 12) + "px";
+  moreMenu.style.left = Math.max(8, anchor.right - moreMenu.offsetWidth) + "px";
+});
+
+function loadArtwork() {
+  for (const button of select("[data-vote]")) button.disabled = true;
+  get("card-art").setAttribute("aria-busy", "true");
+  get("card-art").setAttribute("aria-label", "View thumbnail only");
+  cardImage.hidden = false;
+  get("card-image-error").hidden = true;
+  cardImage.alt = current.label;
+  cardImage.src = current.image;
+}
+cardImage.addEventListener("load", () => {
+  for (const button of select("[data-vote]")) button.disabled = false;
+  get("card-art").setAttribute("aria-busy", "false");
+});
 cardImage.addEventListener("error", () => {
+  get("card-art").setAttribute("aria-busy", "false");
+  get("card-art").setAttribute("aria-label", "Thumbnail unavailable. Retry loading.");
   cardImage.hidden = true;
   get("card-image-error").hidden = false;
 });
 
 card.addEventListener("pointerdown", event => {
-  if (event.button !== 0 || !event.isPrimary || animating || drag) return;
+  if (event.button !== 0 || !event.isPrimary || animating || drag || event.target.closest("#card-more")) return;
   drag = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false };
 });
 card.addEventListener("pointermove", event => {
@@ -428,46 +489,41 @@ card.addEventListener("lostpointercapture", event => {
   if (event.target === card) endDrag(event, true);
 });
 card.addEventListener("click", event => {
-  if (animating || (event.detail && performance.now() < suppressClickUntil)) return;
-  openPreview(current, "auto");
-});
+  if (animating || (event.detail && performance.now() < suppressClickUntil)) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+}, true);
 
 for (const button of select("[data-vote]")) button.addEventListener("click", () => rate(button.dataset.vote));
-for (const button of select("#quick-devices button")) button.addEventListener("click", () => openPreview(current, button.dataset.device));
-for (const button of select("#preview-modes button")) {
-  button.addEventListener("click", () => {
-    previewMode = button.dataset.device;
-    renderPreview();
-  });
-}
 for (const button of select("[data-close]")) button.addEventListener("click", () => button.closest("dialog").close());
 
 const keyboardVotes = { ArrowLeft: "no", ArrowRight: "yes", ArrowDown: "maybe" };
 document.addEventListener("keydown", event => {
   if (mode !== "review" || event.repeat || event.altKey || event.metaKey || event.ctrlKey || !current) return;
   if (document.querySelector("dialog[open]") || event.target.closest("input, textarea, select, [contenteditable]")) return;
+  if (moreMenu.matches(":popover-open")) return;
+  if (event.key.toLowerCase() === "c") return openComment(current);
+  if (event.key.toLowerCase() === "z") return undo();
   const vote = keyboardVotes[event.key];
   if (!vote) return;
   event.preventDefault();
   rate(vote);
 });
 
-get("undo").addEventListener("click", () => {
-  if (!history.length || animating || drag) return;
-  const { item, oldRating } = history.pop();
+function undo() {
+  if (!undoStack.length || animating || drag) return;
+  const { item, oldRating } = undoStack.pop();
+  highlighted = item;
   update(item, { rating: oldRating });
-  lastRated = history.at(-1)?.item ?? null;
+  lastRated = undoStack.at(-1)?.item ?? null;
   render();
   notify(`Undid vote for ${optionName(item)}.`);
-});
-get("comment-button").addEventListener("click", () => {
-  commentItem = lastRated;
-  if (!commentItem) return;
-  get("comment-option").textContent = `${optionName(commentItem)} · ${LABELS[votes.get(commentItem.id)?.rating] ?? "Unrated"}`;
-  get("comment-value").value = votes.get(commentItem.id)?.comment ?? "";
-  get("comment-dialog").showModal();
-  get("comment-value").focus();
-});
+}
+get("undo").addEventListener("click", undo);
+get("last-undo").addEventListener("click", undo);
+get("current-comment").addEventListener("click", () => openComment(current));
+get("comment-button").addEventListener("click", () => openComment(lastRated));
 get("comment-form").addEventListener("submit", event => {
   event.preventDefault();
   if (!commentItem) return;
@@ -496,7 +552,7 @@ get("scope-select").addEventListener("change", event => changeScope(event.target
 get("copy-batch").addEventListener("click", () => {
   copyText(makeLink(location.href, batch.config, topOnly), "Batch link copied.");
 });
-get("copy-results").addEventListener("click", () => {
+for (const button of select("[data-copy]")) button.addEventListener("click", () => {
   const text = resultsText(batch.title, activeItems(), votes, makeLink(location.href, batch.config, topOnly));
   copyText(text, "Results copied. Paste them into a message to send back.");
 });
@@ -521,8 +577,6 @@ get("builder-form").addEventListener("submit", event => {
   }
 });
 
-window.addEventListener("resize", () => {
-  if (previewDialog.open && previewMode === "auto") renderPreview();
-});
+
 window.addEventListener("hashchange", setRoute);
 setRoute();

@@ -10,6 +10,19 @@ const presetNames = [
   "Vice City comes alive", "The city in my hands"
 ];
 
+// The December batch order is fixed so old votes and option numbers stay aligned.
+// The shared link supplies the deck ID.
+const december = [
+  ["How Long Can You Survive With Six Stars in GTA 6?",
+    "p33 p15 p60 p28 p6 p57 p17 p14 p5 p3 p4 p10 p7 p8 p9 p12 p13 p16 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p29 p30 p31 p32 p34 p35 p36 p37 p38 p39 p40 p41 p42 p43 p44 p45 p46 p47 p48 p49 p50 p51 p52 p53 p54 p55 p56 p58 p59 p61 p62 p63 p64 p65 p66 p67 p68 p69 p70 p71 p72 p73 p74 p75 p76 p77 p78 p79 p80 p81 p82 p83 p84 p85 p86 p87 p88 p89 p90 p91 p92 p93 p94 p95 stokes_six_scratch_06_timed p97 p98 p99 p100 p101".split(" ")],
+  ["Beat GTA, Win $1,000,000",
+    "p104 p109 p112 p116 p111 p103 p106 p107 p108 p110 p113 p105 p114 p115 p117".split(" ")],
+  ["I Built a SECRET $1,000,000 Gaming Room!",
+    "p126 p119 p133 p124 p130 p120 p121 p122 p123 p125 p127 p128 p129 p131 p132 p134 p135 p136".split(" ")],
+  ["World’s Greatest Video Game",
+    "stokes_wg_20261217_01 p148 stokes_wg_20261217_04 p138 stokes_wg_20261217_03 p149 p144 p153 p150 stokes_wg_20261217_02 stokes_wg_20261217_05 p139 p140 p141 p142 p143 p145 p146 p147 p151 p152 p154 p155 p156 p157 p158 p159 p160 p161 p162 p163 p164 p165 p166 p167 p168 p169 p170 p171 p172 p173 p174 p175 p176 p177 p178 p179 p180 p181 p182 p183 p184 p185 p186 p187 p188 p189 p190 p191 p192 p193 p194 p195".split(" ")]
+];
+
 function webImage(raw) {
   if (typeof raw !== "string" || raw.length > 1800) return null;
   try {
@@ -62,13 +75,16 @@ function decodeBatches(config) {
         source: deck ? `${source}/edit#slide=id.${entry}` : webImage(entry)
       };
     });
-    return { title, items, deck, config: [1, deck, [[title, entries]]] };
+    const shortNames = ["Six Stars in GTA 6", "Beat GTA", "Secret Gaming Room", "World’s Greatest Video Game"];
+    const index = december.findIndex(group => group[0] === title);
+    return { title, name: shortNames[index] || title, items, deck, config: [1, deck, [[title, entries]]] };
   });
 }
 
 function demo(origin) {
   return {
     title: presetTitle,
+    name: "GTA Cities",
     deck: "",
     config: null,
     items: presetNames.map((name, index) => {
@@ -77,7 +93,7 @@ function demo(origin) {
         id: `${PRESET}-${index + 1}`,
         number: index + 1,
         label: name,
-        image: new URL(`${stem}-preview.webp`, origin).href,
+        image: new URL(`${stem}.jpg`, origin).href,
         source: new URL(`${stem}.jpg`, origin).href
       };
     })
@@ -88,9 +104,13 @@ export function readLink(href) {
   const url = new URL(href);
   const hash = new URLSearchParams(url.hash.slice(1));
   const encoded = hash.get("b");
-  if (hash.has("b")) {
+  const release = hash.get("dec26");
+  if (hash.has("b") || release) {
     try {
-      const batches = decodeBatches(unpack(encoded));
+      const only = hash.get("only");
+      const groups = only === null ? december : [december[Number(only)]];
+      const config = release ? [1, release, groups] : unpack(encoded);
+      const batches = decodeBatches(config);
       const requested = Number(hash.get("video"));
       const selected = Number.isInteger(requested) && requested >= 0 && requested < batches.length ? requested : 0;
       return { batches, selected, topOnly: hash.get("set") !== "all", error: "" };
@@ -105,7 +125,15 @@ export function makeLink(href, config, topOnly = false) {
   const url = new URL(href);
   url.search = "";
   const hash = new URLSearchParams();
-  if (config) hash.set("b", pack(config));
+  if (config) {
+    const index = config[1] && config[2].length === 1
+      ? december.findIndex(group => JSON.stringify(group) === JSON.stringify(config[2][0]))
+      : -1;
+    if (index >= 0) {
+      hash.set("dec26", config[1]);
+      hash.set("only", String(index));
+    } else hash.set("b", pack(config));
+  }
   if (config?.[1]) hash.set("set", topOnly ? "top" : "all");
   url.hash = hash.toString();
   if (url.href.length > MAX_LINK_LENGTH) throw new Error("These image links make the batch link too long. Use fewer or shorter links.");
