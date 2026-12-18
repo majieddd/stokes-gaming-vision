@@ -12,8 +12,9 @@
   <link rel="preconnect" href="https://docs.google.com">
   <link rel="stylesheet" href="review.css?v=2">
   <link rel="stylesheet" href="feed.css?v=2">
+  <link rel="stylesheet" href="sharing.css?v=3">
   <link rel="stylesheet" href="print.css?v=2">
-  <script type="module" src="review.js?v=2"></script>
+  <script type="module" src="review.js?v=3"></script>
 </head>
 <body>
   <a class="sr-only skip" href="#main">Skip to review</a>
@@ -22,16 +23,18 @@
     <nav aria-label="Review views">
       <button id="review-tab" aria-current="page"><i data-icon="cards"></i>Review</button>
       <button id="overview-tab"><i data-icon="grid"></i>Overview</button>
+      <button id="group-tab" hidden><i data-icon="people"></i>Group results</button>
     </nav>
     <div class="header-actions">
       <button class="btn subtle" id="create-batch" aria-label="New batch"><i data-icon="plus"></i><span>New batch</span></button>
-      <button class="btn primary" id="copy-batch" aria-label="Copy batch link"><i data-icon="link"></i>Copy link</button>
+      <button class="btn primary" id="copy-batch" hidden><i data-icon="link"></i>Invite</button>
+      <button class="btn secondary" id="reviewer" hidden aria-label="Change reviewer"><i data-icon="people"></i><span id="reviewer-name"></span></button>
     </div>
   </header>
   <main class="page" id="main" tabindex="-1">
     <h1 class="sr-only" id="page-title">Thumbnail review</h1>
     <p id="route-error" class="notice" hidden></p>
-    <div class="toolbar">
+    <div class="toolbar" id="toolbar">
       <div class="batch-controls">
         <label id="batch-control" class="select">
           <i data-icon="film"></i><span id="video-name"></span><i data-icon="down"></i>
@@ -47,6 +50,7 @@
         <button class="icon-btn" id="show-help" aria-label="How to review and keyboard shortcuts" title="How to review"><i data-icon="help"></i></button>
       </div>
     </div>
+    <p id="sync-note" role="status" hidden></p>
 
     <div id="review-panel" class="review-layout">
       <section class="review-main" aria-label="Thumbnail review">
@@ -74,6 +78,7 @@
           <div id="finished" class="finished" hidden>
             <i class="success" data-icon="check"></i>
             <h2>Batch reviewed</h2><p id="final-tally"></p>
+            <button id="next-batch" class="btn primary" hidden></button>
             <div class="finish-actions">
               <button id="finished-overview" class="btn secondary"><i data-icon="grid"></i>View results</button>
               <button class="btn primary" data-export><i data-icon="print"></i>Print / Save PDF</button>
@@ -92,12 +97,12 @@
         <div id="after-vote" hidden>
           <span id="last-vote"></span><button id="comment-button"></button><button id="last-undo" hidden>Undo vote</button>
         </div>
-      </section>
-      <aside class="sidebar" aria-label="Session">
         <section class="devices panel">
           <div class="panel-heading"><h2>Feed preview</h2><button class="text-btn" id="auto-preview" title="Match this device">Auto<i data-icon="arrow"></i></button></div>
           <div id="quick-devices" class="device-grid" aria-label="Open a feed preview"></div>
         </section>
+      </section>
+      <aside class="sidebar" aria-label="Session">
         <section class="queue panel">
           <div class="panel-heading"><h2>Review queue</h2><span id="progress-label"></span></div>
           <progress id="progress" value="0" max="1" aria-label="Thumbnails reviewed"></progress>
@@ -107,6 +112,7 @@
             <span class="maybe">Maybe <b id="maybe-count">0</b></span>
             <span class="no">No <b id="no-count">0</b></span>
           </div>
+          <button class="btn secondary" id="toggle-queue" aria-pressed="false" aria-controls="queue-list"><i data-icon="grid"></i><span>Show full queue</span></button>
         </section>
       </aside>
     </div>
@@ -122,9 +128,44 @@
       </div>
       <div id="results"></div>
     </section>
+    <section id="group-panel" aria-label="Group results" hidden>
+      <div class="group-head">
+        <div><h2>Group results</h2><p id="group-stats"></p></div>
+        <div class="group-actions">
+          <button class="btn secondary" id="private-link" title="Keep this link private. Anyone with it can see the group’s feedback."><i data-icon="link"></i>Copy private results link</button>
+          <button class="btn secondary" id="refresh-group"><i data-icon="refresh"></i>Refresh</button>
+        </div>
+      </div>
+      <div class="group-settings">
+        <select id="group-video" aria-label="Filter by video"></select>
+        <select id="group-reviewer" aria-label="Filter by reviewer"></select>
+        <span id="group-status" role="status"></span>
+      </div>
+      <p class="help">Ranked by average vote. Yes counts as 1, Maybe as ½ and No as 0. More votes break ties. Unrated options have no score.</p>
+      <div id="rankings"></div>
+    </section>
     <footer><a id="source-deck" hidden target="_blank" rel="noopener noreferrer">Open source deck <i data-icon="external"></i></a><span id="simulation-note">Views, posting time and runtime are simulated.</span></footer>
   </main>
 
+  <dialog id="join-dialog" aria-labelledby="join-title">
+    <form id="join-form">
+      <header class="dialog-header"><h2 id="join-title">Join the review</h2><button type="button" class="icon-btn" id="cancel-switch" hidden data-close aria-label="Cancel"><i data-icon="close"></i></button></header>
+      <p class="help" id="join-batch"></p>
+      <label class="field">Your name<input id="join-name" type="text" autocomplete="name" maxlength="60" required placeholder="Enter your name" autofocus></label>
+      <p class="help">The organizer will see your name, votes and comments as you review. You can change your feedback in Overview.</p>
+      <p class="notice" role="alert" id="join-error" hidden></p>
+      <div class="dialog-footer"><button class="btn primary" id="join-button" type="submit">Start reviewing<i data-icon="arrow"></i></button></div>
+    </form>
+  </dialog>
+  <dialog id="invite-dialog" aria-labelledby="invite-title">
+    <header class="dialog-header"><h2 id="invite-title">Invite reviewers</h2><button class="icon-btn" data-close aria-label="Close invitation"><i data-icon="close"></i></button></header>
+    <p class="help">Anyone with this link can enter a name and vote. Their feedback goes straight to your Group results.</p>
+    <label class="field">Videos<select id="invite-video"></select></label>
+    <label class="field" id="invite-scope-label">Thumbnails<select id="invite-scope"><option value="top">Top 5 per video</option><option value="all">All thumbnails</option></select></label>
+    <p id="invite-error" class="notice" role="alert" hidden></p>
+    <div class="dialog-footer"><button class="btn subtle" id="open-group">Group results</button><button class="btn primary" id="copy-invite"><i data-icon="copy"></i>Copy review link</button></div>
+    <p class="help" id="invite-confirm" role="status" hidden>Review link copied. Save your private link from Group results to check responses on another device.</p>
+  </dialog>
   <div id="more-menu" popover>
     <button id="menu-preview"><i data-icon="desktop"></i>Preview in feed</button>
     <button id="menu-zoom"><i data-icon="expand"></i>Thumbnail only</button>
@@ -170,7 +211,7 @@
     <p>Swipe or use the arrow keys to vote. A Maybe gives you a chance to explain your choice.</p>
     <dl><dt>No</dt><dd>Swipe left <kbd>←</kbd></dd><dt>Maybe</dt><dd>Swipe down <kbd>↓</kbd></dd><dt>Yes</dt><dd>Swipe right <kbd>→</kbd></dd><dt>Undo</dt><dd><kbd>Z</kbd></dd><dt>Comment</dt><dd><kbd>C</kbd></dd></dl>
     <p>Tap the image to see it alone. Tap the title to preview it with other videos. Use Overview to adjust votes and share your results.</p>
-    <p id="help-storage">This browser saves your votes. Copy link shares the batch for someone else to rate.</p>
+    <p id="help-storage">Your personal votes stay on this device. Use Invite to collect feedback in Group results. Open the review link yourself to add a named vote.</p>
   </dialog>
   <dialog id="copy-dialog" aria-labelledby="copy-heading">
     <header class="dialog-header"><h2 id="copy-heading">Copy to share</h2><button class="icon-btn" data-close aria-label="Close"><i data-icon="close"></i></button></header>

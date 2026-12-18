@@ -1,0 +1,117 @@
+/* Keep the queue blind until the reviewer asks to compare the artwork. */
+.queue-row { position: relative; }
+.queue-number {
+  display: grid;
+  place-items: center;
+  width: 51px;
+  height: 39px;
+  border-radius: 9px;
+  color: var(--tone, var(--soft));
+  background: var(--lift);
+  font-size: 1.03rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.queue-row[aria-current=true] .queue-number { background: var(--accent); color: #180c0e; }
+.queue-number + .queue-copy .queue-status { font-size: .88rem; font-weight: 550; }
+#toggle-queue { width: 100%; margin-top: 18px; }
+#queue-list { max-height: calc(var(--row) * 7 + 24px); }
+.devices { margin-top: 14px; }
+#next-batch { white-space: normal; overflow-wrap: anywhere; }
+@media (min-width: 821px) {
+  .devices { display: flex; gap: 22px; align-items: center; padding: 14px 18px; }
+  .devices .panel-heading { flex: none; gap: 13px; }
+  .device-grid { flex: 1; margin: 0; min-width: 0; }
+  .device-grid button { min-height: 45px; flex-direction: row; font-size: .8rem; }
+  .device-grid .icon { width: 18px; height: 18px; }
+}
+@media (min-width: 821px) and (max-width: 1040px) {
+  .device-grid button { flex-direction: column; min-height: 60px; gap: 4px; }
+}
+.invited .saved { display: none; }
+#reviewer-name { display: block; overflow: hidden; text-overflow: ellipsis; max-width: min(17vw, 160px); }
+#join-name { font-size: 1rem; }
+#sync-note { margin: -12px 0 18px 1px; color: var(--soft); font-size: .79rem; }
+#sync-note::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 100%; background: #51dc9a; margin: 0 8px 1px 0; }
+#sync-note:not([data-state="ready"],[data-state="saved"])::before { background: #efbd5a; }
+#sync-note[data-state="pending"] { color: #efbd5a; }
+#invite-confirm { color: #79e0b2; }
+#invite-dialog select { width: 100%; text-overflow: ellipsis; }
+#invite-dialog .field { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+#invite-dialog .dialog-footer { justify-content: space-between; flex-wrap: wrap; }
+#invite-dialog .subtle { padding-inline: 0; }
+#join-batch { overflow-wrap: anywhere; }
+
+#group-panel { padding-top: 36px; }
+.group-head, .group-actions, .group-settings, .rank-tally, .rank-grade, .responses p {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.group-head { justify-content: space-between; gap: 20px; }
+.group-head h2 { font-size: 1.75rem; letter-spacing: -.045em; }
+#group-stats { color: var(--soft); font-size: .9rem; margin-top: 4px; }
+.group-settings { margin-top: 23px; border-top: 1px solid var(--line); padding-top: 21px; }
+.group-settings select { font-size: .85rem; max-width: min(100%, 340px); text-overflow: ellipsis; }
+#group-status { font-size: .79rem; color: var(--muted); margin-left: auto; }
+#group-panel .help { margin-top: 12px; color: var(--muted); font-size: .8rem; }
+.group-empty { margin-top: 30px; padding: 64px 20px; text-align: center; }
+.group-empty h3 { font-size: 1.35rem; margin: 0; letter-spacing: -.04em; }
+.group-empty p { color: var(--soft); margin: 6px auto 20px; font-size: .9rem; max-width: 440px; }
+.ranking-section h3 { font-size: 1.15rem; letter-spacing: -.035em; margin: 30px 0 13px; overflow-wrap: anywhere; }
+.ranking-list { padding: 0 20px; }
+.ranking { display: grid; grid-template-columns: 42px 21% 21% minmax(0,1fr); gap: 22px; align-items: center; padding-block: 19px; }
+.ranking + .ranking { border-top: 1px solid var(--line); }
+.rank { font-variant-numeric: tabular-nums; color: var(--muted); text-align: center; }
+.ranking:first-child .rank { color: #f1c66e; }
+.rank-art { border-radius: 11px; overflow: hidden; aspect-ratio: 16 / 9; background: var(--bg); color: var(--muted); font-size: .72rem; }
+.rank-art img { width: 100%; height: 100%; object-fit: contain; }
+.rank-info { display: grid; gap: 6px; }
+.rank-info > strong { font-size: .96rem; overflow-wrap: anywhere; }
+.rank-grade { gap: 10px; font-size: .82rem; color: var(--muted); }
+.rank-grade b { font-size: 1.45rem; letter-spacing: -.035em; color: var(--text); }
+.rank-tally { font-size: .77rem; gap: 4px 11px; }
+.rank-tally span, .choice { color: var(--tone, var(--soft)); }
+.responses { display: grid; gap: 10px; align-content: center; font-size: .85rem; }
+.responses p { gap: 5px 9px; overflow-wrap: anywhere; }
+.responses strong { font-weight: 600; }
+.response-text { color: var(--soft); flex-basis: 100%; white-space: pre-wrap; font-weight: 400; }
+.choice { background: color-mix(in srgb,var(--tone, var(--soft)) 10%,var(--surface)); border-radius: 6px; font-size: .7rem; padding: 2px 7px; }
+@media (max-width: 1010px) {
+  .topbar nav { gap: 10px; }
+  #create-batch span { display: none; }
+  .ranking { gap: 14px; grid-template-columns: 32px 23% 24% minmax(0,1fr); }
+}
+@media (max-width: 820px) {
+  .topbar nav button .icon { display: none; }
+  .brand { font-size: 1rem; gap: 8px; }
+  .topbar { padding-inline: 14px; gap: 6px; }
+  .topbar nav { gap: 5px; }
+  .topbar nav button { font-size: .81rem; }
+  #create-batch { padding-inline: 6px; }
+  #sync-note { margin: -7px 0 13px; font-size: .75rem; }
+  .ranking { grid-template-columns: 32px minmax(0, .96fr) minmax(0, 1fr); }
+  .responses { grid-column: 2/-1; }
+  #group-status { margin-left: 0; }
+}
+@media (max-width: 620px) {
+  .topbar nav button { width: auto; flex: auto; }
+  #group-panel { padding-top: 21px; }
+  .group-actions { gap: 7px; }
+  .group-actions .btn { padding-inline: 9px; font-size: .78rem; }
+  .group-settings { display: grid; grid-template-columns: 1fr 1fr; }
+  .group-settings select { width: 100%; font-size: .84rem; }
+  .group-settings select:only-of-type, #group-status { grid-column: 1/-1; }
+  .ranking-list { padding: 0 13px; }
+  .ranking-section h3 { margin-top: 21px; font-size: 1.04rem; }
+  .ranking { gap: 13px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); position: relative; padding-block: 14px; }
+  .responses { grid-column: 1/-1; }
+  .rank { position: absolute; top: 20px; left: 6px; padding: 3px 7px; background: #101113ed; border-radius: 6px; color: white; font-size: .78rem; pointer-events: none; }
+  .rank-art { align-self: start; }
+  .rank-info { gap: 3px; }
+  .rank-tally { gap: 3px 7px; font-size: .68rem; }
+  .rank-grade b { font-size: 1.12rem; }
+  .rank-info > strong { font-size: .87rem; }
+  #reviewer { padding-inline: 8px; min-height: 36px; }
+}

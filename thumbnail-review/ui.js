@@ -8,6 +8,8 @@ export function make(tag, className, text) {
 }
 
 const symbols = {
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-2c0-5 14-5 14 0v2M16 5a3 3 0 0 1 0 6m2 3c3 .6 4 2 4 4v2"/>',
+  refresh: '<path d="M20 10a8 8 0 1 0-.7 6M20 4v6h-6"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M3 16v4h18v-4"/>',
   cards: '<rect x="6" y="5" width="13" height="16" rx="2" transform="rotate(11 12 13)"/><path d="M4 16 2 5a2 2 0 0 1 1.5-2.3L14 1"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',

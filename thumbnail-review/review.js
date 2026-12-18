@@ -1,7 +1,9 @@
 import {
   VOTES, LABELS, MAX_COMMENT, customConfig, makeLink, predictSwipe, readLink, readVotes, resultsText, tally
 } from "./review-model.js?v=2";
-import { get, icon, make, select, thumbnailImage } from "./ui.js?v=2";
+import { get, icon, make, select, thumbnailImage } from "./ui.js?v=3";
+import { feedbackError, join, remembered, sharingSession, syncVotes } from "./feedback.js?v=3";
+import { groupView } from "./group.js?v=3";
 import { openPreview, setupFeed } from "./feed.js?v=2";
 import { setupReport } from "./report.js?v=2";
 
@@ -19,9 +21,14 @@ const optionName = item => `Option ${String(item.number).padStart(2, "0")}`;
 const emptyVote = () => ({ rating: "", comment: "" });
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const queue = get("queue-list");
+const upcoming = new Image();
+upcoming.fetchPriority = "low";
 const moreMenu = get("more-menu");
 
 let route;
+let session, person, sync, group, baseURL;
+let fullQueue = false;
+const videoIndex = () => session.slot ?? route.selected;
 let batch;
 let mode = "review";
 let topOnly;
@@ -54,7 +61,9 @@ function loadBatch(selected, top) {
   route.selected = selected;
   batch = route.batches[selected];
   topOnly = Boolean(batch.deck && batch.items.length > 5 && top);
-  storageKey = "stokes.thumbnail-review.v1:" + JSON.stringify([batch.deck, batch.title, batch.items.map(item => item.id).sort()]);
+  storageKey = session.guest
+    ? "stokes.personal.v1:" + [session.room, person?.viewer, videoIndex()].join(":")
+    : "stokes.thumbnail-review.v1:" + JSON.stringify([batch.deck, batch.title, batch.items.map(item => item.id).sort()]);
   let raw = memory.get(storageKey) ?? null;
   get("storage-note").textContent = "Saved on this device";
   try {
@@ -79,7 +88,7 @@ function renderBatchControls() {
   get("video-name").textContent = batch.name;
   get("batch-control").title = batch.title;
   get("scope-name").textContent = topOnly ? "Top 5" : "All " + batch.items.length;
-  get("scope-control").hidden = !batch.deck || batch.items.length <= 5;
+  get("scope-control").hidden = session.guest || !batch.deck || batch.items.length <= 5;
   const scope = get("scope-select");
   scope.replaceChildren(new Option("Top 5", "top"), new Option(`All ${batch.items.length}`, "all"));
   scope.value = topOnly ? "top" : "all";
@@ -89,6 +98,12 @@ function renderBatchControls() {
 }
 
 function setRoute() {
+  sync?.stop();
+  sync = null;
+  group?.hide();
+  group = null;
+  person = null;
+  setFullQueue(false);
   for (const dialog of select("dialog[open]")) dialog.close();
   moreMenu.hidePopover();
   drag = null;
@@ -97,10 +112,39 @@ function setRoute() {
   card.style.transform = "";
   stamp.hidden = true;
   route = readLink(location.href);
+  baseURL = new URL(location.href);
+  session = sharingSession(route, baseURL);
+  const params = new URLSearchParams(baseURL.hash.slice(1));
+  const returning = params.get("view") === "group";
+  for (const name of ["owner", "room", "slot", "video", "set", "view"]) params.delete(name);
+  baseURL.hash = params.toString();
+  if (session.importing) history.replaceState(null, "", baseURL.href);
+  const hosting = !session.guest && !session.invalid;
+  get("rankings").replaceChildren();
+  get("group-tab").hidden = get("copy-batch").hidden = !hosting;
+  get("create-batch").hidden = session.guest;
+  get("reviewer").hidden = true;
+  get("sync-note").hidden = true;
+  document.body.classList.toggle("invited", session.guest);
+  get("help-storage").textContent = session.guest
+    ? "Your votes and comments are shared automatically with the organizer. Return on this browser to edit them."
+    : "Personal votes stay on this device. Use Invite to collect feedback in Group results. Open the review link yourself to add a named vote.";
   const error = get("route-error");
-  error.hidden = !route.error;
-  error.textContent = route.error;
+  error.hidden = !session.invalid;
+  error.textContent = route.error || "This invitation is incomplete. Ask for a new link.";
+  if (session.guest && !session.invalid) person = remembered(session.room);
   loadBatch(route.selected, route.topOnly);
+  if (session.invalid) {
+    get("review-panel").hidden = get("toolbar").hidden = true;
+    return;
+  }
+  if (session.guest) {
+    if (person) beginSync();
+    else askName();
+  } else {
+    group = groupView(route, session, showImage);
+    if (session.importing || returning) setView("group");
+  }
 }
 
 function updateLocation() {
@@ -112,14 +156,26 @@ function updateLocation() {
 }
 
 function setView(view) {
-  if (animating || drag) return;
+  if (animating || drag || (view === "group" && !group)) return;
   mode = view;
   const reviewing = view === "review";
-  get("page-title").textContent = reviewing ? "Thumbnail review" : "Session overview";
+  get("page-title").textContent = reviewing ? "Thumbnail review" : view === "group" ? "Group results" : "Session overview";
   get("review-panel").hidden = !reviewing;
-  get("overview-panel").hidden = reviewing;
+  get("overview-panel").hidden = view !== "overview";
+  get("toolbar").hidden = view === "group";
+  get("group-panel").hidden = view !== "group";
+  if (!session.guest && !session.invalid) {
+    const params = new URLSearchParams(location.hash.slice(1));
+    if (view === "group") params.set("view", "group");
+    else params.delete("view");
+    const address = new URL(location.href);
+    address.hash = params.toString();
+    history.replaceState(null, "", address.href);
+  }
+  if (view === "group") group.show();
+  else group?.hide();
   get("simulation-note").hidden = !reviewing;
-  for (const [name, tab] of [["review", get("review-tab")], ["overview", get("overview-tab")]]) {
+  for (const [name, tab] of [["review", get("review-tab")], ["overview", get("overview-tab")], ["group", get("group-tab")]]) {
     if (name === view) tab.setAttribute("aria-current", "page");
     else tab.removeAttribute("aria-current");
   }
@@ -143,18 +199,36 @@ function stats() {
 function render() {
   stats();
   if (mode === "overview") renderOverview();
-  else renderReview();
+  else if (mode === "review") renderReview();
 }
+
+function setFullQueue(show) {
+  fullQueue = show;
+  queueItems = null;
+  const toggle = get("toggle-queue");
+  toggle.setAttribute("aria-pressed", String(show));
+  toggle.querySelector("span").textContent = show ? "Hide thumbnails" : "Show full queue";
+}
+
+get("toggle-queue").addEventListener("click", () => {
+  setFullQueue(!fullQueue);
+  refreshQueue(activeItems());
+});
 
 function buildQueue(items) {
   const rows = items.map(item => {
     const row = make("button", "queue-row");
-    const preview = make("span", "queue-art");
-    const fallback = make("span", "", "Unavailable");
-    fallback.hidden = true;
-    preview.append(thumbnailImage(item, fallback, item.number > 5), fallback);
+    const preview = make("span", fullQueue ? "queue-art" : "queue-number");
+    if (fullQueue) {
+      const fallback = make("span", "", "Unavailable");
+      fallback.hidden = true;
+      preview.append(thumbnailImage(item, fallback, item.number > 5), fallback);
+    } else {
+      preview.textContent = String(item.number).padStart(2, "0");
+      preview.setAttribute("aria-hidden", "true");
+    }
     const text = make("span", "queue-copy");
-    text.append(make("strong", "", optionName(item)), make("span", "queue-status"));
+    text.append(make("strong", fullQueue ? "" : "sr-only", optionName(item)), make("span", "queue-status"));
     row.append(preview, text, make("span", "queue-state"));
     row.addEventListener("click", () => {
       if (animating || drag) return;
@@ -171,6 +245,9 @@ function buildQueue(items) {
 }
 
 function refreshQueue(items) {
+  const next = items.find(item => item !== current && !votes.get(item.id)?.rating);
+  // Warm the next image without revealing it in the queue.
+  if (!fullQueue && next && next.image !== upcoming.src) upcoming.src = next.image;
   if (items.length !== queue.children.length || queueItems !== batch.items) {
     buildQueue(items);
     queueItems = batch.items;
@@ -182,7 +259,7 @@ function refreshQueue(items) {
     const active = item === current;
     row.className = "queue-row " + (choice || "pending");
     row.setAttribute("aria-current", String(active));
-    row.querySelector(".queue-status").textContent = choice ? LABELS[choice] : active ? "Reviewing" : "Unrated";
+    row.querySelector(".queue-status").textContent = choice ? LABELS[choice] : active ? "Reviewing" : next === item ? "Up next" : "Unrated";
     const state = row.querySelector(".queue-state");
     state.replaceChildren();
     if (record?.comment?.trim()) state.append(icon("comment"));
@@ -204,6 +281,9 @@ function renderReview() {
   current = next;
   card.hidden = !current;
   get("finished").hidden = Boolean(current);
+  const nextBatch = get("next-batch");
+  nextBatch.hidden = Boolean(current) || route.selected + 1 >= route.batches.length;
+  if (!nextBatch.hidden) nextBatch.textContent = "Next · " + route.batches[route.selected + 1].name + " →";
   get("rating-controls").hidden = !current;
   get("undo").disabled = !undoStack.length;
   const last = lastRated && votes.get(lastRated.id);
@@ -292,7 +372,7 @@ function renderOverview() {
     comment.value = record.comment;
     comment.placeholder = "Add feedback";
     comment.setAttribute("aria-label", `Comment for ${item.label}`);
-    comment.addEventListener("input", () => update(item, { comment: comment.value }));
+    comment.addEventListener("input", () => update(item, { comment: comment.value }, true));
     commentLabel.append(comment);
     row.append(imageButton, details, commentLabel);
     fragment.append(row);
@@ -300,11 +380,13 @@ function renderOverview() {
   results.replaceChildren(fragment);
 }
 
-function update(item, changes) {
+function update(item, changes, typing = false) {
+  if (session.guest && !sync) return;
   const record = { ...(votes.get(item.id) ?? emptyVote()), ...changes };
   if (record.rating || record.comment) votes.set(item.id, record);
   else votes.delete(item.id);
   save();
+  sync?.edit(videoIndex(), item.number, record, typing);
 }
 
 function notify(message, visible = true) {
@@ -322,11 +404,13 @@ async function copyText(text, message) {
   try {
     await navigator.clipboard.writeText(text);
     notify(message);
+    return true;
   } catch {
     const input = get("copy-fallback");
     input.value = text;
     get("copy-dialog").showModal();
     input.select();
+    return false;
   }
 }
 
@@ -535,6 +619,11 @@ get("comment-form").addEventListener("submit", event => {
 
 get("review-tab").addEventListener("click", () => setView("review"));
 get("overview-tab").addEventListener("click", () => setView("overview"));
+get("group-tab").addEventListener("click", () => setView("group"));
+get("next-batch").addEventListener("click", () => {
+  loadBatch(route.selected + 1, topOnly);
+  updateLocation();
+});
 get("finished-overview").addEventListener("click", () => {
   setView("overview");
   get("overview-tab").focus();
@@ -545,13 +634,10 @@ get("batch-select").addEventListener("change", event => {
     renderBatchControls();
     return;
   }
-  loadBatch(Number(event.target.value), true);
+  loadBatch(Number(event.target.value), session.guest ? route.topOnly : true);
   updateLocation();
 });
 get("scope-select").addEventListener("change", event => changeScope(event.target.value === "top"));
-get("copy-batch").addEventListener("click", () => {
-  copyText(makeLink(location.href, batch.config, topOnly), "Batch link copied.");
-});
 for (const button of select("[data-copy]")) button.addEventListener("click", () => {
   const text = resultsText(batch.title, activeItems(), votes, makeLink(location.href, batch.config, topOnly));
   copyText(text, "Results copied. Paste them into a message to send back.");
@@ -578,5 +664,149 @@ get("builder-form").addEventListener("submit", event => {
 });
 
 
+const invitation = get("invite-dialog");
+const inviteVideo = get("invite-video");
+const inviteScope = get("invite-scope");
+const guestDialog = get("join-dialog");
+const joinName = get("join-name");
+
+function makeSharedLink(access, privateResults = false) {
+  const single = inviteVideo.value !== "" && !privateResults;
+  const top = inviteScope.value === "top";
+  const url = single ? new URL(makeLink(baseURL.href, route.batches[Number(inviteVideo.value)].config, top))
+    : new URL(baseURL.href);
+  const params = new URLSearchParams(url.hash.slice(1));
+  if (privateResults) params.set("owner", access.owner);
+  else {
+    if (single) params.set("slot", inviteVideo.value);
+    params.set("set", top ? "top" : "all");
+  }
+  params.set("room", access.room);
+  url.hash = params.toString();
+  return url.href;
+}
+
+get("copy-batch").onclick = async () => {
+  const target = session;
+  const copy = get("copy-invite");
+  const error = get("invite-error");
+  inviteVideo.replaceChildren(...route.batches.map((b, i) => new Option(b.name, i)));
+  if (route.batches.length > 1) inviteVideo.prepend(new Option("All " + route.batches.length + " videos", ""));
+  inviteVideo.value = route.batches.length > 1 ? "" : "0";
+  inviteVideo.disabled = route.batches.length === 1;
+  inviteScope.value = topOnly ? "top" : "all";
+  get("invite-scope-label").hidden = !batch.deck;
+  error.hidden = get("invite-confirm").hidden = true;
+  invitation.showModal();
+  copy.disabled = true;
+  try {
+    await target.ready();
+  } catch (reason) {
+    if (target !== session) return;
+    error.textContent = feedbackError(reason);
+    error.hidden = false;
+  } finally {
+    if (target === session) copy.disabled = false;
+  }
+};
+inviteVideo.onchange = inviteScope.onchange = () => { get("invite-confirm").hidden = true; };
+get("copy-invite").onclick = async () => {
+  const target = session;
+  const error = get("invite-error");
+  error.hidden = true;
+  try {
+    const access = await target.ready();
+    if (target !== session || !invitation.open) return;
+    get("invite-confirm").hidden = !await copyText(makeSharedLink(access), "Review link copied.");
+  } catch (reason) {
+    error.textContent = feedbackError(reason);
+    error.hidden = false;
+  }
+};
+get("open-group").onclick = () => {
+  invitation.close();
+  setView("group");
+};
+get("private-link").onclick = async () => {
+  const target = session;
+  try {
+    const access = await target.ready();
+    if (target === session) await copyText(makeSharedLink(access, true), "Private results link copied. Keep it for yourself.");
+  } catch (error) { notify(feedbackError(error)); }
+};
+
+function askName() {
+  get("cancel-switch").hidden = !person;
+  get("join-title").textContent = person ? "Switch reviewer" : "Join the review";
+  get("join-batch").textContent = person ? "Enter a new name to start fresh, or a previous name to resume on this device."
+    : route.batches.length > 1 ? route.batches.length + " videos · " + (topOnly ? "Top 5 per video" : "All thumbnails")
+      : batch.title + " · " + activeItems().length + " options";
+  get("join-error").hidden = true;
+  get("join-button").disabled = false;
+  joinName.value = "";
+  joinName.setCustomValidity("");
+  guestDialog.showModal();
+}
+
+function beginSync() {
+  get("reviewer").hidden = false;
+  get("reviewer-name").textContent = person.name;
+  get("reviewer").title = person.name + " · Switch reviewer";
+  sync = syncVotes(session.room, person.viewer, state => {
+    const message = {
+      ready: "Feedback shares automatically",
+      saving: "Sending feedback…",
+      saved: "Shared with organizer",
+      pending: "Feedback pending · Retrying automatically",
+      storage: "Keep this tab open until sent"
+    }[state];
+    const note = get("sync-note");
+    note.hidden = false;
+    note.dataset.state = state;
+    note.textContent = message;
+  });
+}
+
+get("reviewer").onclick = () => {
+  if (sync?.pending) return notify("Wait for your feedback to finish sending.");
+  askName();
+};
+guestDialog.addEventListener("cancel", event => {
+  if (!person || get("join-button").disabled) event.preventDefault();
+});
+joinName.oninput = () => joinName.setCustomValidity("");
+get("join-form").onsubmit = async event => {
+  event.preventDefault();
+  const target = session;
+  const name = joinName.value.trim();
+  if (!name) {
+    joinName.setCustomValidity("Enter your name to continue.");
+    return joinName.reportValidity();
+  }
+  if (person?.name === name) return guestDialog.close();
+  const button = get("join-button");
+  if (button.disabled) return;
+  button.disabled = get("cancel-switch").disabled = true;
+  get("join-error").hidden = true;
+  try {
+    const next = await join(target.room, name);
+    if (target !== session) return;
+    sync?.stop();
+    person = next;
+    guestDialog.close();
+    loadBatch(route.selected, route.topOnly);
+    beginSync();
+  } catch (reason) {
+    get("join-error").textContent = feedbackError(reason);
+    get("join-error").hidden = false;
+  } finally {
+    button.disabled = get("cancel-switch").disabled = false;
+  }
+};
+
+document.querySelector(".skip").onclick = event => {
+  event.preventDefault();
+  get("main").focus();
+};
 window.addEventListener("hashchange", setRoute);
 setRoute();
